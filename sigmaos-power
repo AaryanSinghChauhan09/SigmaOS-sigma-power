@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# sigmaos-power — power management for SigmaOS.
+# powerprofilesctl wrapper (platform profile: power-saver/balanced/performance)
+# plus battery status and brightness hints. Inspired by GNOME Power settings
+# and TLP's power-profiles-daemon integration.
+#
+# Commands:
+#   sigmaos-power status       Show profile, battery, thermal state
+#   sigmaos-power profile      Show/set platform profile
+#   sigmaos-power battery      Detailed battery info
+#   sigmaos-power auto N       Auto-suspend timeout hint (prints guidance)
+#   -h, --help                 Show this help
+#
+# Exit code: 0 ok, 1 usage error.
+
+set -u
+PROG="sigmaos-power"
+PPC="${SIGMAOS_POWER_PPC:-powerprofilesctl}"
+UPTIME="${SIGMAOS_POWER_UPTIME:-uptime}"
+
+usage() {
+    cat <<EOF
+Usage: $PROG <command> [args]
+
+  status            Show power profile, battery, and AC state
+  profile [NAME]    Show or set profile: power-saver|balanced|performance
+  battery           Detailed battery status
+  auto MINUTES      Show/print systemd suspend guidance for MINUTES
+  -h, --help        Show this help
+
+Env overrides: SIGMAOS_POWER_PPC
+EOF
+}
+
+have_ppc() { command -v "$PPC" >/dev/null 2>&1; }
+
+ac_online() {
+    # /sys/class/power_supply/*/online or /status "Charging"/"Discharging"
+    local f
+    for f in /sys/class/power_supply/*/online; do
+        [[ -r "$f" ]] && { [[ $(cat "$f") == 1 ]] && echo yes || echo no; return; }
+    done
+    for f in /sys/class/power_supply/BAT*/status; do
+        [[ -r "$f" ]] && { s=$(cat "$f"); case "$s" in Charging|Full) echo yes;; *) echo no;; esac; return; }
+    done
+    echo unknown
+}
+
+battery_pct() {
+    local f cap
+    for f in /sys/class/power_supply/BAT*/capacity; do
+        [[ -r "$f" ]] && { cat "$f"; return; }
+    done
+    echo "?"
+}
+
+battery_status() {
+    local f
+    for f in /sys/class/power_supply/BAT*/status; do
+        [[ -r "$f" ]] && { cat "$f"; return; }
+    done
+    echo "unknown"
+}
+
+thermal() {
+    # Coolest/thermal pressure hint
+    if [[ -r /proc/pressure/cpu ]]; then
+        awk '/some/{print "cpu pressure "$2" "$3; exit}' /proc/pressure/cpu
+    fi
+}
+
+cmd_status() {
+    echo "== Power profile =="
+    if have_ppc; then "$PPC" get 2>/dev/null || echo "  (power-profiles-daemon not active)"
+    else echo "  power-profiles-daemon not installed"; fi
+    echo
+    echo "== Power source =="
+    echo "  AC: $(ac_online)   Battery: $(battery_pct)% ($(battery_status))"
+    echo
+    echo "== Thermal =="
+    thermal || echo "  n/a"
+}
+
+cmd_profile() {
+    have_ppc || { echo "$PROG: powerprofilesctl not found (install power-profiles-daemon)" >&2; return 2; }
+    case "${1:-}" in
+        "") "$PPC" list 2>/dev/null || "$PPC" get ;;
+        power-saver|balanced|performance)
+            "$PPC" set "$1" && echo "Profile -> $1" ;;
+        *) echo "Usage: $PROG profile [power-saver|balanced|performance]" >&2; return 1 ;;
+    esac
+}
+
+cmd_battery() {
+    echo "== Batteries =="
+    local found=0 f
+    for f in /sys/class/power_supply/*/; do
+        [[ -d "$f" ]] || continue
+        local name type status cap energy energy_full
+        name=$(basename "$f")
+        type=$(cat "$f/type" 2>/dev/null || echo "?")
+        [[ "$type" == "Battery" ]] || continue
+        found=1
+        status=$(cat "$f/status" 2>/dev/null || echo "?")
+        cap=$(cat "$f/capacity" 2>/dev/null || echo "?")
+        # energy_now/energy_full give mWh; fallback charge_*.
+        energy=$(cat "$f/energy_now" 2>/dev/null || cat "$f/charge_now" 2>/dev/null || echo "")
+        energy_full=$(cat "$f/energy_full" 2>/dev/null || cat "$f/charge_full" 2>/dev/null || echo "")
+        printf '  %s: %s%% %s' "$name" "$cap" "$status"
+        if [[ -n "$energy" && -n "$energy_full" && "$energy_full" =~ ^[0-9]+$ ]]; then
+            awk -v e="$energy" -v f="$energy_full" 'BEGIN{printf "  %.1f/%.1f Wh", e/1e6, f/1e6}'
+        fi
+        echo
+    done
+    [[ $found -eq 0 ]] && echo "  (no battery — desktop system?)"
+}
+
+cmd_auto() {
+    local mins="${1:-}"
+    [[ "$mins" =~ ^[0-9]+$ ]] || { echo "Usage: $PROG auto <minutes>" >&2; return 1; }
+    cat <<EOF
+Auto-suspend guidance for ${mins} minutes idle:
+
+systemd (recommended — works on AC and battery):
+  sudo systemctl edit sleep.target
+  # add:
+  #   [Sleep]
+  #   AllowSuspend=yes
+
+For inactivity-based suspend, use a logind setting:
+  /etc/systemd/logind.conf:
+    IdleAction=suspend
+    IdleActionSec=${mins}min
+  then: sudo systemctl restart systemd-logind
+
+On battery, pair with TLP or power-profiles-daemon for aggressive
+savings; on AC consider 'performance' profile + longer idle timeout.
+EOF
+}
+
+case "${1:-status}" in
+    status)   cmd_status ;;
+    profile)  shift; cmd_profile "$@" ;;
+    battery)  cmd_battery ;;
+    auto)     shift; cmd_auto "$@" ;;
+    -h|--help|help) usage; exit 0 ;;
+    *) echo "$PROG: unknown command: $1" >&2; usage >&2; exit 1 ;;
+esac
