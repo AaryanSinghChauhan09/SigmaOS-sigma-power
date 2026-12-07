@@ -70,6 +70,17 @@ thermal() {
 }
 
 cmd_status() {
+    if [[ "${1:-}" == "--json" ]]; then
+        local profile=""
+        if have_ppc; then profile="$("$PPC" get 2>/dev/null)"; fi
+        python3 -c 'import json,sys
+def num(s):
+    try: return int(s)
+    except Exception: return s
+print(json.dumps({"profile":sys.argv[1] or None,"ac_online":sys.argv[2],"battery_pct":num(sys.argv[3]),"battery_status":sys.argv[4],"thermal":sys.argv[5] or None}))' \
+            "$profile" "$(ac_online)" "$(battery_pct)" "$(battery_status)" "$(thermal)"
+        return
+    fi
     echo "== Power profile =="
     if have_ppc; then "$PPC" get 2>/dev/null || echo "  (power-profiles-daemon not active)"
     else echo "  power-profiles-daemon not installed"; fi
@@ -92,6 +103,32 @@ cmd_profile() {
 }
 
 cmd_battery() {
+    if [[ "${1:-}" == "--json" ]]; then
+        for f in /sys/class/power_supply/*/; do
+            [[ -d "$f" ]] || continue
+            local name type status cap energy energy_full
+            name=$(basename "$f")
+            type=$(cat "$f/type" 2>/dev/null || echo "?")
+            [[ "$type" == "Battery" ]] || continue
+            status=$(cat "$f/status" 2>/dev/null || echo "?")
+            cap=$(cat "$f/capacity" 2>/dev/null || echo "?")
+            energy=$(cat "$f/energy_now" 2>/dev/null || cat "$f/charge_now" 2>/dev/null || echo "")
+            energy_full=$(cat "$f/energy_full" 2>/dev/null || cat "$f/charge_full" 2>/dev/null || echo "")
+            printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$status" "$cap" "$energy" "$energy_full"
+        done | python3 -c '
+import sys, json
+out = []
+for line in sys.stdin:
+    n, s, c, e, ef = line.rstrip("\n").split("\t")
+    d = {"name": n, "status": s, "capacity_pct": c}
+    if e.isdigit() and ef.isdigit() and int(ef) > 0:
+        d["energy_now_wh"] = round(int(e)/1e6, 2)
+        d["energy_full_wh"] = round(int(ef)/1e6, 2)
+    out.append(d)
+print(json.dumps({"batteries": out, "count": len(out)}))
+'
+        return
+    fi
     echo "== Batteries =="
     local found=0 f
     for f in /sys/class/power_supply/*/; do
@@ -139,9 +176,9 @@ EOF
 }
 
 case "${1:-status}" in
-    status)   cmd_status ;;
+    status)   shift; cmd_status "$@" ;;
     profile)  shift; cmd_profile "$@" ;;
-    battery)  cmd_battery ;;
+    battery)  shift; cmd_battery "$@" ;;
     auto)     shift; cmd_auto "$@" ;;
     -h|--help|help) usage; exit 0 ;;
     *) echo "$PROG: unknown command: $1" >&2; usage >&2; exit 1 ;;
