@@ -1,6 +1,6 @@
 ---
 name: sigmaos-sigma-power-maintenance
-description: Maintain SigmaOS-sigma-power (sigmaos): Power management — powerprofilesctl wrapper for platform profiles, battery/AC status, thermal pressure, suspend guidance.
+description: "Maintain SigmaOS-sigma-power (sigmaos): Power management — powerprofilesctl wrapper for platform profiles, battery/AC status, thermal pressure, suspend guidance."
 ---
 
 # SigmaOS-sigma-power Maintenance & Parity Skill
