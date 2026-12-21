@@ -1,6 +1,11 @@
 # Changelog
 
-## [0.1.0] - 2026-12-06
+## Unreleased
 
 ### Added
-- Initial SigmaOS sigma-power component
+
+- initial sigma-power component (2026-12-06, `4003762`)
+
+### Changed
+
+- sigmaos-power: --json on status and battery (2026-12-07, `63c2397`)
