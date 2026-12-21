@@ -25,6 +25,17 @@ Env overrides: SIGMAOS_POWER_PPC
 
 bash -n clean; status verified on live laptop (power-saver, 66% charging)
 
+## Quick start
+
+```sh
+./sigmaos-power --help
+```
+
+## What's next
+
+- Regression-watch: keep parity audits green, respond to fleet issues, and document behavior changes in `wiki/`.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
+
 ## Build & Test
 
 ```sh
