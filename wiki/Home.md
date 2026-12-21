@@ -4,7 +4,7 @@ Power management — powerprofilesctl wrapper for platform profiles, battery/AC 
 
 ## Overview
 
-`SigmaOS-sigma-power` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-sigma-power` — Power management — powerprofilesctl wrapper for platform profiles, battery/AC status, thermal pressure, suspend guidance. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
