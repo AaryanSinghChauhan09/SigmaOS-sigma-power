@@ -8,7 +8,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-sigma-power
 - **Description:** Power management — powerprofilesctl wrapper for platform profiles, battery/AC status, thermal pressure, suspend guidance.
-- **Implementation:** Shell tool(s): sigmaos-power
+- **Implementation:** shell tool(s): `sigmaos-power`
 - **Language:** shell · **Maturity:** Stable
 - **Tests:** `tests/` present · **CI workflows:** 1
 - **Last commit:** docs: sync AGENTS.md skills and add missing wiki Home.md (2026-12-20)
